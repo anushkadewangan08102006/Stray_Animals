@@ -1,0 +1,927 @@
+<script>
+        let reports = [];
+        let volunteers = [];
+        let tasks = [];
+        let dailyTasks = [];
+        let volunteerApplications = [];
+        let loggedInTeam = null;
+        let rescueTeams = [
+            { id: 'TEAM001', name: 'City Animal Rescue', location: 'Downtown', area: 'Central District', phone: '9876543210', specialization: ['dog', 'cat'], status: 'available', teamMembers: [] },
+            { id: 'TEAM002', name: 'Paws Protection Society', location: 'North Zone', area: 'North District', phone: '9876543211', specialization: ['dog', 'cat', 'bird'], status: 'available', teamMembers: [] },
+            { id: 'TEAM003', name: 'Street Dog Rescue', location: 'South Area', area: 'South District', phone: '9876543212', specialization: ['dog'], status: 'available', teamMembers: [] },
+            { id: 'TEAM004', name: 'Wildlife Care Center', location: 'East Side', area: 'East District', phone: '9876543213', specialization: ['bird', 'other'], status: 'available', teamMembers: [] },
+            { id: 'TEAM005', name: 'Cattle Care Foundation', location: 'West Region', area: 'West District', phone: '9876543214', specialization: ['cow', 'other'], status: 'available', teamMembers: [] }
+        ];
+
+        function showTab(tabName) {
+            const tabs = document.querySelectorAll('.tab-content');
+            const btns = document.querySelectorAll('.tab-btn');
+            
+            tabs.forEach(tab => tab.classList.remove('active'));
+            btns.forEach(btn => btn.classList.remove('active'));
+            
+            document.getElementById(tabName).classList.add('active');
+            
+            event.target.classList.add('active');
+        }
+
+        function updateNotificationBadge() {
+            const teamDashboardBtn = Array.from(document.querySelectorAll('.tab-btn')).find(btn => 
+                btn.textContent.includes('Team Dashboard')
+            );
+            
+            if (teamDashboardBtn && loggedInTeam) {
+                let existingBadge = teamDashboardBtn.querySelector('.notification-badge');
+                
+                const pendingReports = reports.filter(r => 
+                    r.status === 'pending_acceptance' && 
+                    r.assignedTeam.id === loggedInTeam.id
+                ).length;
+                
+                const pendingApplications = volunteerApplications.filter(a => 
+                    a.status === 'pending'
+                ).length;
+                
+                const totalNotifications = pendingReports + pendingApplications;
+                
+                if (totalNotifications > 0) {
+                    if (!existingBadge) {
+                        existingBadge = document.createElement('span');
+                        existingBadge.className = 'notification-badge';
+                        teamDashboardBtn.appendChild(existingBadge);
+                    }
+                    existingBadge.textContent = totalNotifications;
+                } else if (existingBadge) {
+                    existingBadge.remove();
+                }
+            }
+        }
+
+        function getLocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        const lat = position.coords.latitude.toFixed(4);
+                        const lon = position.coords.longitude.toFixed(4);
+                        document.getElementById('location').value = `Lat: ${lat}, Lon: ${lon}`;
+                    },
+                    (error) => {
+                        alert('Unable to get location. Please enter manually.');
+                    }
+                );
+            } else {
+                alert('Geolocation is not supported by your browser.');
+            }
+        }
+
+        function previewImage(event) {
+            const preview = document.getElementById('imagePreview');
+            const file = event.target.files[0];
+            
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    preview.src = e.target.result;
+                    preview.style.display = 'block';
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // Report Form Submission
+        document.getElementById('reportForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const animalType = document.getElementById('animalType').value;
+            const locationArea = document.getElementById('locationArea').value;
+            
+            const nearestTeam = findNearestRescueTeam(locationArea, animalType);
+            
+            const report = {
+                id: 'REP' + Date.now(),
+                animalType: animalType,
+                severity: document.getElementById('severity').value,
+                condition: document.getElementById('condition').value,
+                locationArea: locationArea,
+                location: document.getElementById('location').value,
+                landmark: document.getElementById('landmark').value,
+                contact: document.getElementById('contact').value,
+                reporterName: document.getElementById('reporterName').value || 'Anonymous',
+                status: 'pending_acceptance',
+                timestamp: new Date().toLocaleString(),
+                photo: document.getElementById('imagePreview').src || null,
+                assignedTeam: nearestTeam
+            };
+            
+            reports.push(report);
+            
+            document.getElementById('reportSuccess').innerHTML = `
+                <strong>✅ Report Submitted Successfully!</strong><br>
+                Report ID: ${report.id}<br>
+                <strong>📍 Notification sent to: ${nearestTeam.name}</strong><br>
+                📞 Team Contact: ${nearestTeam.phone}<br>
+                Status: Waiting for team acceptance<br>
+                <em>You'll be notified once the team accepts the rescue request.</em>
+            `;
+            document.getElementById('reportSuccess').style.display = 'block';
+            
+            this.reset();
+            document.getElementById('imagePreview').style.display = 'none';
+            
+            updateReportsList();
+            updateNotificationBadge();
+            
+            setTimeout(() => {
+                document.getElementById('reportSuccess').style.display = 'none';
+            }, 8000);
+        });
+
+        function findNearestRescueTeam(locationArea, animalType) {
+            let availableTeams = rescueTeams.filter(team => team.status === 'available');
+            let teamsInArea = availableTeams.filter(team => team.area === locationArea);
+            
+            let specializedTeams = teamsInArea.filter(team => 
+                team.specialization.includes(animalType) || team.specialization.includes('other')
+            );
+            
+            if (specializedTeams.length === 0) {
+                specializedTeams = availableTeams.filter(team => 
+                    team.specialization.includes(animalType) || team.specialization.includes('other')
+                );
+            }
+            
+            return specializedTeams.length > 0 ? specializedTeams[0] : rescueTeams[0];
+        }
+
+        // Team Registration Form
+        document.getElementById('teamRegisterForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const specialization = [];
+            ['dog', 'cat', 'cow', 'bird', 'other'].forEach(spec => {
+                if (document.getElementById('spec_' + spec).checked) {
+                    specialization.push(spec);
+                }
+            });
+            
+            if (specialization.length === 0) {
+                alert('Please select at least one specialization');
+                return;
+            }
+            
+            const newTeam = {
+                id: 'TEAM' + String(rescueTeams.length + 1).padStart(3, '0'),
+                name: document.getElementById('teamName').value,
+                leaderName: document.getElementById('teamLeaderName').value,
+                phone: document.getElementById('teamPhone').value,
+                email: document.getElementById('teamEmail').value,
+                area: document.getElementById('teamArea').value,
+                location: document.getElementById('teamLocation').value,
+                specialization: specialization,
+                teamSize: document.getElementById('teamSize').value,
+                experience: document.getElementById('teamExperience').value || 0,
+                available24x7: document.getElementById('team24x7').value,
+                hours: document.getElementById('teamHours').value,
+                notes: document.getElementById('teamNotes').value,
+                registeredOn: new Date().toLocaleString(),
+                status: 'available',
+                teamMembers: []
+            };
+            
+            rescueTeams.push(newTeam);
+            
+            document.getElementById('teamRegisterSuccess').innerHTML = `
+                <strong>🎉 Team Registered Successfully!</strong><br>
+                Team ID: <strong>${newTeam.id}</strong><br>
+                Team Name: ${newTeam.name}<br>
+                <em>Please save your Team ID for login access to the Team Dashboard.</em>
+            `;
+            document.getElementById('teamRegisterSuccess').style.display = 'block';
+            
+            this.reset();
+            displayRescueTeams();
+            
+            setTimeout(() => {
+                document.getElementById('teamRegisterSuccess').style.display = 'none';
+            }, 8000);
+        });
+
+        // Volunteer Registration Form
+        document.getElementById('volunteerForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const skills = [];
+            ['transport', 'medical', 'fostering', 'feeding', 'followup', 'rescue'].forEach(skill => {
+                if (document.getElementById(skill).checked) {
+                    skills.push(skill);
+                }
+            });
+            
+            if (skills.length === 0) {
+                alert('Please select at least one skill');
+                return;
+            }
+            
+            const volunteer = {
+                id: 'VOL' + Date.now(),
+                name: document.getElementById('volName').value,
+                email: document.getElementById('volEmail').value,
+                phone: document.getElementById('volPhone').value,
+                location: document.getElementById('volLocation').value,
+                skills: skills,
+                availability: document.getElementById('availability').value,
+                expectedSalary: document.getElementById('expectedSalary').value,
+                experience: document.getElementById('experience').value,
+                notes: document.getElementById('volNotes').value,
+                registeredOn: new Date().toLocaleString(),
+                tasksCompleted: 0,
+                assignedTeam: null,
+                applicationStatus: 'pending'
+            };
+            
+            volunteers.push(volunteer);
+            
+            const application = {
+                id: 'APP' + Date.now(),
+                volunteerId: volunteer.id,
+                volunteer: volunteer,
+                status: 'pending',
+                appliedOn: new Date().toLocaleString()
+            };
+            
+            volunteerApplications.push(application);
+            
+            document.getElementById('volunteerSuccess').innerHTML = `
+                <strong>🎉 Application Submitted Successfully!</strong><br>
+                Volunteer ID: ${volunteer.id}<br>
+                Your application has been sent to all rescue teams.<br>
+                <em>You'll be notified when a team accepts your application.</em>
+            `;
+            document.getElementById('volunteerSuccess').style.display = 'block';
+            
+            this.reset();
+            updateNotificationBadge();
+            updateVolunteerApplicationStatus();
+            
+            setTimeout(() => {
+                document.getElementById('volunteerSuccess').style.display = 'none';
+            }, 8000);
+        });
+
+        // Team Login
+        document.getElementById('teamLoginForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const teamId = document.getElementById('teamLoginId').value;
+            const team = rescueTeams.find(t => t.id === teamId);
+            
+            if (team) {
+                loggedInTeam = team;
+                document.getElementById('teamLoginForm').parentElement.style.display = 'none';
+                document.getElementById('teamDashboardContent').style.display = 'block';
+                document.getElementById('loggedTeamName').textContent = `Welcome, ${team.name}!`;
+                document.getElementById('loggedTeamInfo').textContent = `Team ID: ${team.id} | Area: ${team.area}`;
+                
+                updateTeamNotifications();
+                updateVolunteerApplicationsForTeam();
+                updateMyTeamMembers();
+                updateNotificationBadge();
+            } else {
+                alert('Invalid Team ID. Please check and try again.');
+            }
+        });
+
+        function logoutTeam() {
+            loggedInTeam = null;
+            document.getElementById('teamLoginForm').parentElement.style.display = 'block';
+            document.getElementById('teamDashboardContent').style.display = 'none';
+            document.getElementById('teamLoginId').value = '';
+            updateNotificationBadge();
+        }
+
+        function updateTeamNotifications() {
+            if (!loggedInTeam) return;
+            
+            const pendingReports = reports.filter(r => 
+                r.status === 'pending_acceptance' && 
+                r.assignedTeam.id === loggedInTeam.id
+            );
+            
+            const container = document.getElementById('teamNotifications');
+            
+            if (pendingReports.length === 0) {
+                container.innerHTML = '<p style="text-align: center; color: #999; padding: 20px;">No pending notifications</p>';
+                return;
+            }
+            
+            container.innerHTML = pendingReports.map(report => `
+                <div class="notification-container">
+                    <h4 style="color: #d97706; margin-bottom: 10px;">🚨 New Rescue Request</h4>
+                    <p><strong>Report ID:</strong> ${report.id}</p>
+                    <p><strong>Animal:</strong> ${report.animalType} | <strong>Severity:</strong> ${report.severity}</p>
+                    <p><strong>Condition:</strong> ${report.condition}</p>
+                    <p><strong>Location:</strong> ${report.locationArea}${report.location ? ' - ' + report.location : ''}</p>
+                    <p><strong>Contact:</strong> ${report.contact}</p>
+                    <p><strong>Reported:</strong> ${report.timestamp}</p>
+                    ${report.photo ? `<img src="${report.photo}" style="max-width: 200px; margin-top: 10px; border-radius: 8px;">` : ''}
+                    <div class="notification-actions">
+                        <button class="accept-notification" onclick="acceptReport('${report.id}')">✅ Accept & Start Rescue</button>
+                        <button class="reject-notification" onclick="rejectReport('${report.id}')">❌ Reject</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function acceptReport(reportId) {
+            const reportIndex = reports.findIndex(r => r.id === reportId);
+            if (reportIndex !== -1) {
+                reports[reportIndex].status = 'accepted';
+                reports[reportIndex].acceptedBy = loggedInTeam.name;
+                reports[reportIndex].acceptedAt = new Date().toLocaleString();
+                
+                alert('✅ Rescue request accepted! The reporter will be notified.');
+                updateTeamNotifications();
+                updateReportsList();
+                updateNotificationBadge();
+                
+                setTimeout(() => {
+                    reports[reportIndex].status = 'ongoing';
+                    updateReportsList();
+                }, 3000);
+            }
+        }
+
+        function rejectReport(reportId) {
+            const reportIndex = reports.findIndex(r => r.id === reportId);
+            if (reportIndex !== -1) {
+                reports[reportIndex].status = 'rejected';
+                
+                alert('Report rejected. It will be reassigned to another team.');
+                updateTeamNotifications();
+                updateReportsList();
+                updateNotificationBadge();
+            }
+        }
+
+        function updateVolunteerApplicationsForTeam() {
+            if (!loggedInTeam) return;
+            
+            const container = document.getElementById('volunteerApplications');
+            const pendingApps = volunteerApplications.filter(a => a.status === 'pending');
+            
+            if (pendingApps.length === 0) {
+                container.innerHTML = '<p style="text-align: center; color: #999; padding: 20px;">No pending applications</p>';
+                return;
+            }
+            
+            container.innerHTML = pendingApps.map(app => `
+                <div class="application-card">
+                    <h4 style="color: #28a745; margin-bottom: 10px;">👤 ${app.volunteer.name}</h4>
+                    <div class="volunteer-info">
+                        <div class="info-item">
+                            <strong>ID:</strong> ${app.volunteer.id}
+                        </div>
+                        <div class="info-item">
+                            <strong>Phone:</strong> ${app.volunteer.phone}
+                        </div>
+                        <div class="info-item">
+                            <strong>Email:</strong> ${app.volunteer.email}
+                        </div>
+                        <div class="info-item">
+                            <strong>Location:</strong> ${app.volunteer.location}
+                        </div>
+                        <div class="info-item">
+                            <strong>Experience:</strong> ${app.volunteer.experience}
+                        </div>
+                        <div class="info-item">
+                            <strong>Availability:</strong> ${app.volunteer.availability}
+                        </div>
+                    </div>
+                    <p style="margin-top: 10px;"><strong>💰 Expected Salary:</strong> ${app.volunteer.expectedSalary}</p>
+                    <p><strong>Skills:</strong> ${app.volunteer.skills.join(', ')}</p>
+                    ${app.volunteer.notes ? `<p><strong>Notes:</strong> ${app.volunteer.notes}</p>` : ''}
+                    <p style="margin-top: 10px;"><strong>Applied:</strong> ${app.appliedOn}</p>
+                    <div class="notification-actions">
+                        <button class="accept-notification" onclick="acceptVolunteer('${app.id}')">✅ Accept to Team</button>
+                        <button class="reject-notification" onclick="rejectVolunteer('${app.id}')">❌ Reject</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function acceptVolunteer(applicationId) {
+            const appIndex = volunteerApplications.findIndex(a => a.id === applicationId);
+            if (appIndex !== -1) {
+                volunteerApplications[appIndex].status = 'accepted';
+                volunteerApplications[appIndex].acceptedBy = loggedInTeam.id;
+                volunteerApplications[appIndex].acceptedTeamName = loggedInTeam.name;
+                
+                const volunteer = volunteerApplications[appIndex].volunteer;
+                volunteer.applicationStatus = 'accepted';
+                volunteer.assignedTeam = loggedInTeam.id;
+                volunteer.assignedTeamName = loggedInTeam.name;
+                
+                const teamIndex = rescueTeams.findIndex(t => t.id === loggedInTeam.id);
+                if (teamIndex !== -1) {
+                    rescueTeams[teamIndex].teamMembers.push(volunteer);
+                    loggedInTeam = rescueTeams[teamIndex];
+                }
+                
+                alert(`✅ ${volunteer.name} has been added to your team!`);
+                updateVolunteerApplicationsForTeam();
+                updateMyTeamMembers();
+                updateVolunteerApplicationStatus();
+                updateNotificationBadge();
+            }
+        }
+
+        function rejectVolunteer(applicationId) {
+            const appIndex = volunteerApplications.findIndex(a => a.id === applicationId);
+            if (appIndex !== -1) {
+                volunteerApplications[appIndex].status = 'rejected';
+                volunteerApplications[appIndex].volunteer.applicationStatus = 'rejected';
+                
+                alert('Application rejected.');
+                updateVolunteerApplicationsForTeam();
+                updateVolunteerApplicationStatus();
+                updateNotificationBadge();
+            }
+        }
+
+        function updateMyTeamMembers() {
+            if (!loggedInTeam) return;
+            
+            const container = document.getElementById('myTeamMembers');
+            const members = loggedInTeam.teamMembers || [];
+            
+            if (members.length === 0) {
+                container.innerHTML = '<p style="text-align: center; color: #999; padding: 20px;">No team members yet</p>';
+                document.getElementById('taskVolunteer').innerHTML = '<option value="">No volunteers available</option>';
+                return;
+            }
+            
+            container.innerHTML = members.map(member => `
+                <div class="volunteer-card">
+                    <h4 style="color: #667eea;">👤 ${member.name}</h4>
+                    <div class="volunteer-info">
+                        <div class="info-item"><strong>ID:</strong> ${member.id}</div>
+                        <div class="info-item"><strong>Phone:</strong> ${member.phone}</div>
+                        <div class="info-item"><strong>Email:</strong> ${member.email}</div>
+                        <div class="info-item"><strong>Salary:</strong> ${member.expectedSalary}</div>
+                    </div>
+                    <p><strong>Skills:</strong> ${member.skills.join(', ')}</p>
+                    <p><strong>Availability:</strong> ${member.availability}</p>
+                </div>
+            `).join('');
+            
+            document.getElementById('taskVolunteer').innerHTML = 
+                '<option value="">Choose a volunteer</option>' +
+                members.map(m => `<option value="${m.id}">${m.name}</option>`).join('');
+        }
+
+        // Assign Daily Task Form
+        document.getElementById('assignTaskForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const volunteerId = document.getElementById('taskVolunteer').value;
+            const volunteer = loggedInTeam.teamMembers.find(m => m.id === volunteerId);
+            
+            if (!volunteer) {
+                alert('Please select a volunteer');
+                return;
+            }
+            
+            const dailyTask = {
+                id: 'DTASK' + Date.now(),
+                volunteerId: volunteerId,
+                volunteerName: volunteer.name,
+                volunteerPhone: volunteer.phone,
+                teamId: loggedInTeam.id,
+                teamName: loggedInTeam.name,
+                description: document.getElementById('taskDescription').value,
+                location: document.getElementById('taskLocation').value,
+                priority: document.getElementById('taskPriority').value,
+                assignedOn: new Date().toLocaleString(),
+                status: 'pending'
+            };
+            
+            dailyTasks.push(dailyTask);
+            
+            alert(`✅ Task assigned to ${volunteer.name}!`);
+            this.reset();
+            updateDailyTasksList();
+        });
+
+        function updateVolunteerApplicationStatus() {
+            const container = document.getElementById('volunteerApplicationStatus');
+            const userVolunteer = volunteers[volunteers.length - 1];
+            
+            if (!userVolunteer) {
+                container.innerHTML = '';
+                return;
+            }
+            
+            let statusHTML = '';
+            if (userVolunteer.applicationStatus === 'pending') {
+                statusHTML = `
+                    <div style="background: #fff3cd; padding: 15px; border-radius: 10px; border-left: 4px solid #ffc107;">
+                        <h4 style="color: #856404;">📋 Application Status</h4>
+                        <p style="margin-top: 10px;">Your application is pending review by rescue teams.</p>
+                        <span class="application-status pending">Pending</span>
+                    </div>
+                `;
+            } else if (userVolunteer.applicationStatus === 'accepted') {
+                statusHTML = `
+                    <div style="background: #d4edda; padding: 15px; border-radius: 10px; border-left: 4px solid #28a745;">
+                        <h4 style="color: #155724;">✅ Congratulations!</h4>
+                        <p style="margin-top: 10px;"><strong>You've been accepted by: ${userVolunteer.assignedTeamName}</strong></p>
+                        <p>Team ID: ${userVolunteer.assignedTeam}</p>
+                        <p>You'll start receiving tasks from your team.</p>
+                        <span class="application-status accepted">Accepted</span>
+                    </div>
+                `;
+            } else if (userVolunteer.applicationStatus === 'rejected') {
+                statusHTML = `
+                    <div style="background: #f8d7da; padding: 15px; border-radius: 10px; border-left: 4px solid #dc3545;">
+                        <h4 style="color: #721c24;">Application Status</h4>
+                        <p style="margin-top: 10px;">Your application was not accepted this time. You can apply again or update your skills.</p>
+                        <span class="application-status rejected">Not Accepted</span>
+                    </div>
+                `;
+            }
+            
+            container.innerHTML = statusHTML;
+        }
+
+        function updateDailyTasksList() {
+            const container = document.getElementById('dailyTasksList');
+            const userVolunteer = volunteers[volunteers.length - 1];
+            
+            if (!userVolunteer) {
+                container.innerHTML = '<p style="text-align: center; color: #999; padding: 40px;">No daily tasks assigned yet.</p>';
+                return;
+            }
+            
+            const myDailyTasks = dailyTasks.filter(t => t.volunteerId === userVolunteer.id);
+            
+            if (myDailyTasks.length === 0) {
+                container.innerHTML = '<p style="text-align: center; color: #999; padding: 40px;">No daily tasks assigned yet.</p>';
+                return;
+            }
+            
+            container.innerHTML = myDailyTasks.map(task => `
+                <div class="task-card">
+                    <h3>📋 Task ID: ${task.id}</h3>
+                    <p><strong>From:</strong> ${task.teamName}</p>
+                    <p><strong>Priority:</strong> <span style="color: ${task.priority === 'high' ? '#dc3545' : task.priority === 'medium' ? '#ffc107' : '#28a745'}; font-weight: bold;">${task.priority.toUpperCase()}</span></p>
+                    <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin: 15px 0;">
+                        <p><strong>Task Description:</strong></p>
+                        <p style="margin-top: 5px;">${task.description}</p>
+                    </div>
+                    ${task.location ? `<p><strong>📍 Location:</strong> ${task.location}</p>` : ''}
+                    <p style="margin-top: 10px;"><strong>Assigned:</strong> ${task.assignedOn}</p>
+                    ${task.status === 'pending' ? `
+                        <div class="task-actions">
+                            <button class="task-btn accept-btn" onclick="acceptDailyTask('${task.id}')">✅ Mark as Complete</button>
+                        </div>
+                    ` : `<span class="status completed">✅ Completed</span>`}
+                </div>
+            `).join('');
+        }
+
+        function acceptDailyTask(taskId) {
+            const taskIndex = dailyTasks.findIndex(t => t.id === taskId);
+            if (taskIndex !== -1) {
+                dailyTasks[taskIndex].status = 'completed';
+                dailyTasks[taskIndex].completedAt = new Date().toLocaleString();
+                updateDailyTasksList();
+                alert('✅ Task marked as complete!');
+            }
+        }
+
+        function updateReportsList() {
+            const list = document.getElementById('reportsList');
+            
+            if (reports.length === 0) {
+                list.innerHTML = '<p style="text-align: center; color: #999; padding: 40px;">No reports yet. Submit a report to track its status.</p>';
+                return;
+            }
+            
+            list.innerHTML = reports.map(report => `
+                <div class="report-card">
+                    <h3>🆔 ${report.id}</h3>
+                    <div style="background: #e3f2fd; padding: 15px; border-radius: 8px; margin-bottom: 15px;">
+                        <h4 style="color: #1976d2; margin-bottom: 8px;">🚑 Assigned Rescue Team</h4>
+                        <p><strong>${report.assignedTeam.name}</strong></p>
+                        <p>📍 Location: ${report.assignedTeam.location}</p>
+                        <p>📞 Contact: <a href="tel:${report.assignedTeam.phone}" style="color: #1976d2;">${report.assignedTeam.phone}</a></p>
+                        ${report.acceptedBy ? `<p style="color: #28a745; font-weight: bold;">✅ Accepted by team at ${report.acceptedAt}</p>` : ''}
+                    </div>
+                    <div class="volunteer-info">
+                        <div class="info-item">
+                            <strong>Animal:</strong> ${report.animalType.charAt(0).toUpperCase() + report.animalType.slice(1)}
+                        </div>
+                        <div class="info-item">
+                            <strong>Severity:</strong> ${report.severity.charAt(0).toUpperCase() + report.severity.slice(1)}
+                        </div>
+                        <div class="info-item">
+                            <strong>Condition:</strong> ${report.condition}
+                        </div>
+                        <div class="info-item">
+                            <strong>Reporter:</strong> ${report.reporterName}
+                        </div>
+                    </div>
+                    <div class="location-info">
+                        📍 <strong>Area:</strong> ${report.locationArea}<br>
+                        ${report.location ? '🗺️ <strong>Exact Location:</strong> ' + report.location + '<br>' : ''}
+                        ${report.landmark ? '🏷️ <strong>Landmark:</strong> ' + report.landmark : ''}
+                    </div>
+                    ${report.photo ? `<img src="${report.photo}" style="max-width: 200px; margin-top: 10px; border-radius: 8px;">` : ''}
+                    <p style="margin-top: 10px;"><strong>Reported:</strong> ${report.timestamp}</p>
+                    <span class="status ${report.status === 'pending_acceptance' ? 'received' : report.status === 'accepted' || report.status === 'ongoing' ? 'ongoing' : report.status === 'completed' ? 'completed' : 'received'}">
+                        ${report.status === 'pending_acceptance' ? '⏳ Waiting for Team' : report.status === 'accepted' ? '✅ Team Accepted' : report.status === 'ongoing' ? '🚑 Rescue in Progress' : report.status === 'completed' ? '✅ Completed' : '❌ Rejected'}
+                    </span>
+                </div>
+            `).join('');
+        }
+
+        function updateTasksList() {
+            const list = document.getElementById('tasksList');
+            
+            if (tasks.length === 0) {
+                list.innerHTML = '<p style="text-align: center; color: #999; padding: 40px;">No rescue tasks assigned yet.</p>';
+                return;
+            }
+            
+            list.innerHTML =        <div class="tabs">
+            <button class="tab-btn active" onclick="showTab('report')">Report Injured Animal</button>
+            <button class="tab-btn" onclick="showTab('volunteer')">Become a Volunteer</button>
+            <button class="tab-btn" onclick="showTab('teams')">Rescue Teams</button>
+            <button class="tab-btn" onclick="showTab('registerTeam')">Register Team</button>
+            <button class="tab-btn" onclick="showTab('teamDashboard')">Team Dashboard</button>
+            <button class="tab-btn" onclick="showTab('tasks')">My Tasks</button>
+            <button class="tab-btn" onclick="showTab('reports')">Track Reports</button>
+        </div>
+
+        
+    }
+    <parameter name="old_str">    <script>
+let reports = [];
+let volunteers = [];
+let tasks = [];
+let rescueTeams = [
+{ id: 'TEAM001', name: 'City Animal Rescue', location: 'Downtown', area: 'Central District', phone: '9876543210', specialization: ['dog', 'cat'] },
+{ id: 'TEAM002', name: 'Paws Protection Society', location: 'North Zone', area: 'North District', phone: '9876543211', specialization: ['dog', 'cat', 'bird'] },
+{ id: 'TEAM003', name: 'Street Dog救援', location: 'South Area', area: 'South District', phone: '9876543212', specialization: ['dog'] },
+{ id: 'TEAM004', name: 'Wildlife Care Center', location: 'East Side', area: 'East District', phone: '9876543213', specialization: ['bird', 'other'] },
+{ id: 'TEAM005', name: 'Cattle Care Foundation', location: 'West Region', area: 'West District', phone: '9876543214', specialization: ['cow', 'other'] }
+];
+
+function showTab(tabName) {
+        const tabs = document.querySelectorAll('.tab-content');
+        const btns = document.querySelectorAll('.tab-btn');
+        
+        tabs.forEach(tab => tab.classList.remove('active'));
+        btns.forEach(btn => btn.classList.remove('active'));
+        
+        document.getElementById(tabName).classList.add('active');
+        
+        // Find and activate the corresponding button
+        btns.forEach(btn => {
+            if (btn.textContent.toLowerCase().includes(tabName.replace('report', 'report injured').replace('volunteer', 'become').replace('tasks', 'my tasks').replace('reports', 'track'))) {
+                btn.classList.add('active');
+            }
+        });
+    }
+
+    function getLocation() {
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const lat = position.coords.latitude.toFixed(4);
+                    const lon = position.coords.longitude.toFixed(4);
+                    document.getElementById('location').value = `Lat: ${lat}, Lon: ${lon}`;
+                },
+                (error) => {
+                    alert('Unable to get location. Please enter manually.');
+                }
+            );
+        } else {
+            alert('Geolocation is not supported by your browser.');
+        }
+    }
+
+    function previewImage(event) {
+        const preview = document.getElementById('imagePreview');
+        const file = event.target.files[0];
+        
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                preview.src = e.target.result;
+                preview.style.display = 'block';
+            }
+            reader.readAsDataURL(file);
+        }
+    }
+
+    document.getElementById('reportForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const animalType = document.getElementById('animalType').value;
+        const locationArea = document.getElementById('locationArea').value;
+        
+        // Find nearest rescue team based on location and animal type
+        const nearestTeam = findNearestRescueTeam(locationArea, animalType);
+        
+        const report = {
+            id: 'REP' + Date.now(),
+            animalType: animalType,
+            severity: document.getElementById('severity').value,
+            condition: document.getElementById('condition').value,
+            locationArea: locationArea,
+            location: document.getElementById('location').value,
+            landmark: document.getElementById('landmark').value,
+            contact: document.getElementById('contact').value,
+            reporterName: document.getElementById('reporterName').value || 'Anonymous',
+            status: 'received',
+            timestamp: new Date().toLocaleString(),
+            photo: document.getElementById('imagePreview').src || null,
+            assignedTeam: nearestTeam
+        };
+        
+        reports.push(report);
+        
+        document.getElementById('reportSuccess').innerHTML = `
+            <strong>✅ Report Submitted Successfully!</strong><br>
+            Report ID: ${report.id}<br>
+            <strong>📍 Assigned to: ${nearestTeam.name}</strong><br>
+            📞 Team Contact: ${nearestTeam.phone}<br>
+            Status: Request sent to nearest rescue team<br>
+            <em>The team has been notified and will respond shortly.</em>
+        `;
+        document.getElementById('reportSuccess').style.display = 'block';
+        
+        this.reset();
+        document.getElementById('imagePreview').style.display = 'none';
+        
+        updateReportsList();
+        
+        // Simulate team response and volunteer assignment
+        setTimeout(() => {
+            report.status = 'ongoing';
+            updateReportsList();
+            assignTaskToVolunteer(report);
+        }, 5000);
+        
+        setTimeout(() => {
+            document.getElementById('reportSuccess').style.display = 'none';
+        }, 8000);
+    });
+
+    function findNearestRescueTeam(locationArea, animalType) {
+        // Find teams in the same area
+        let teamsInArea = rescueTeams.filter(team => team.area === locationArea);
+        
+        // Filter by teams that handle this animal type
+        let specializedTeams = teamsInArea.filter(team => 
+            team.specialization.includes(animalType) || team.specialization.includes('other')
+        );
+        
+        // If no specialized team in area, find any team that handles this animal
+        if (specializedTeams.length === 0) {
+            specializedTeams = rescueTeams.filter(team => 
+                team.specialization.includes(animalType) || team.specialization.includes('other')
+            );
+        }
+        
+        // Return the first matching team (in real app, would calculate actual distance)
+        return specializedTeams.length > 0 ? specializedTeams[0] : rescueTeams[0];
+    }
+
+    document.getElementById('volunteerForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const skills = [];
+        ['transport', 'medical', 'fostering', 'feeding', 'followup', 'rescue'].forEach(skill => {
+            if (document.getElementById(skill).checked) {
+                skills.push(skill);
+            }
+        });
+        
+        if (skills.length === 0) {
+            alert('Please select at least one skill');
+            return;
+        }
+        
+        const volunteer = {
+            id: 'VOL' + Date.now(),
+            name: document.getElementById('volName').value,
+            email: document.getElementById('volEmail').value,
+            phone: document.getElementById('volPhone').value,
+            location: document.getElementById('volLocation').value,
+            skills: skills,
+            availability: document.getElementById('availability').value,
+            experience: document.getElementById('experience').value,
+            notes: document.getElementById('volNotes').value,
+            registeredOn: new Date().toLocaleString(),
+            tasksCompleted: 0
+        };
+        
+        volunteers.push(volunteer);
+        
+        document.getElementById('volunteerSuccess').innerHTML = `
+            <strong>🎉 Welcome to our volunteer network!</strong><br>
+            Volunteer ID: ${volunteer.id}<br>
+            You'll receive task notifications based on your skills and location.
+        `;
+        document.getElementById('volunteerSuccess').style.display = 'block';
+        
+        this.reset();
+        
+        setTimeout(() => {
+            document.getElementById('volunteerSuccess').style.display = 'none';
+        }, 5000);
+    });
+
+    function assignTaskToVolunteer(report) {
+        if (volunteers.length === 0) return;
+        
+        const volunteer = volunteers[Math.floor(Math.random() * volunteers.length)];
+        
+        const task = {
+            id: 'TASK' + Date.now(),
+            reportId: report.id,
+            volunteerId: volunteer.id,
+            volunteerName: volunteer.name,
+            animalType: report.animalType,
+            severity: report.severity,
+            location: report.location,
+            contact: report.contact,
+            assignedOn: new Date().toLocaleString(),
+            status: 'pending'
+        };
+        
+        tasks.push(task);
+        updateTasksList();
+        
+        const reportIndex = reports.findIndex(r => r.id === report.id);
+        if (reportIndex !== -1) {
+            reports[reportIndex].status = 'ongoing';
+            updateReportsList();
+        }
+    }
+
+    function updateReportsList() {
+        const list = document.getElementById('reportsList');
+        
+        if (reports.length === 0) {
+            list.innerHTML = '<p style="text-align: center; color: #999; padding: 40px;">No reports yet. Submit a report to track its status.</p>';
+            return;
+        }
+        
+        list.innerHTML = reports.map(report => `
+            <div class="report-card">
+                <h3>🆔 ${report.id}</h3>
+                <div style="background: #e3f2fd; padding: 15px; border-radius: 8px; margin-bottom: 15px;">
+                    <h4 style="color: #1976d2; margin-bottom: 8px;">🚑 Assigned Rescue Team</h4>
+                    <p><strong>${report.assignedTeam.name}</strong></p>
+                    <p>📍 Location: ${report.assignedTeam.location}</p>
+                    <p>📞 Contact: <a href="tel:${report.assignedTeam.phone}" style="color: #1976d2;">${report.assignedTeam.phone}</a></p>
+                    <p style="font-size: 0.9em; color: #666;">Specializes in: ${report.assignedTeam.specialization.join(', ')}</p>
+                </div>
+                <div class="volunteer-info">
+                    <div class="info-item">
+                        <strong>Animal:</strong> ${report.animalType.charAt(0).toUpperCase() + report.animalType.slice(1)}
+                    </div>
+                    <div class="info-item">
+                        <strong>Severity:</strong> ${report.severity.charAt(0).toUpperCase() + report.severity.slice(1)}
+                    </div>
+                    <div class="info-item">
+                        <strong>Condition:</strong> ${report.condition}
+                    </div>
+                    <div class="info-item">
+                        <strong>Reporter:</strong> ${report.reporterName}
+                    </div>
+                </div>
+                <div class="location-info">
+                    📍 <strong>Area:</strong> ${report.locationArea}<br>
+                    ${report.location ? '🗺️ <strong>Exact Location:</strong> ' + report.location + '<br>' : ''}
+                    ${report.landmark ? '🏷️ <strong>Landmark:</strong> ' + report.landmark : ''}
+                </div>
+                ${report.photo ? `<img src="${report.photo}" style="max-width: 200px; margin-top: 10px; border-radius: 8px;">` : ''}
+                <p style="margin-top: 10px;"><strong>Reported:</strong> ${report.timestamp}</p>
+                <span class="status ${report.status}">${report.status === 'received' ? '📥 Team Notified' : report.status === 'ongoing' ? '🚑 Rescue Team On The Way' : '✅ Completed'}</span>
+            </div>
+        `).join('');
+    }
+
+    function updateTasksList() {
+        const list = document.getElementById('tasksList');
+        
+        if (tasks.length === 0) {
+            list.innerHTML = '<p style="text-align: center; color: #999; padding: 40px;">No tasks assigned yet. You\'ll receive notifications when tasks are available.</p>';
+            return;
+        }
+        
+        list.innerHTML =</parameter>

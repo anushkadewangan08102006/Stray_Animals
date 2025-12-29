@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StrayRescue - Emergency Rescue Network</title>
+
+    <!-- CSS -->
+    <link rel="stylesheet" href="styles/main.css">
+    <link rel="stylesheet" href="styles/components.css">
+    <link rel="stylesheet" href="styles/layout.css">
+
+    <!-- Material Icons -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+</head>
+
+<body>
+
+    <!-- Navigation -->
+    <nav class="navbar">
+        <div class="container nav-container">
+            <a href="#" class="nav-brand" onclick="app.router('home')">
+                <span class="material-icons">pets</span> StrayRescue
+            </a>
+            <button class="mobile-menu-btn" onclick="app.toggleMenu()">
+                <span class="material-icons">menu</span>
+            </button>
+            <ul class="nav-links" id="navLinks">
+                <li class="nav-link" onclick="app.router('home')">Home</li>
+                <li class="nav-link" onclick="app.router('report')">Report Emergency</li>
+                <li class="nav-link" onclick="app.router('dashboard')">Rescue Dashboard</li>
+                <li class="nav-link" onclick="app.router('funds')">Donate Funds</li>
+                <li class="nav-link" onclick="app.router('join')">Join Network</li>
+            </ul>
+        </div>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main id="app" class="container section">
+        <!-- Views will be injected here by view.js -->
+    </main>
+
+    <!-- Templates (Hidden) -->
+    <template id="view-home">
+        <section class="hero">
+
+            <h1 class="hero-title">Every Life Matters</h1>
+            <h2 class="hero-subtitle">One Platform. Faster Rescue. Safer Streets.</h2>
+            <p class="hero-subtitle">Connect injured street animals with the nearest rescue teams in seconds. Join our
+                network to save lives today.</p>
+            <div class="flex justify-center gap-md">
+                <button class="btn btn-accent btn-lg" onclick="app.router('report')">Report Emergency</button>
+                <button class="btn btn-secondary btn-lg" onclick="app.router('funds')">Donate to Teams</button>
+            </div>
+        </section>
+
+        <section class="container">
+            <div class="features-grid">
+                <div class="feature-card">
+                    <span class="material-icons feature-icon">location_on</span>
+                    <h3>Smart Location</h3>
+                    <p>Auto-detects your location to find the nearest help instantly.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="material-icons feature-icon">notifications_active</span>
+                    <h3>Real-time Alerts</h3>
+                    <p>Rescue centers get notified immediately about new emergencies.</p>
+                </div>
+                <div class="feature-card">
+                    <span class="material-icons feature-icon">volunteer_activism</span>
+                    <h3>Direct Funding</h3>
+                    <p>Support rescue teams directly with transparent funding tracking.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="container" id="stats-section">
+            <!-- Stats will be populated here -->
+        </section>
+    </template>
+
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- Scripts -->
+    <script src="scripts/data.js"></script>
+    <script src="scripts/services.js"></script>
+    <script src="scripts/view.js"></script>
+    <script src="scripts/app.js"></script>
+</body>
+
+</html>
